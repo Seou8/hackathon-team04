@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웨이퍼아이 · 웨이퍼·칩 표면 불량 이미지 분류기</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--ink:#1d2433;--sub:#5b6476;--line:#dfe3ec;--pri:#2b5cff;--ok:#18a058;--bad:#e5484d;--warn:#f5a524}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  header{background:#0f1b3d;color:#fff;padding:18px 20px}
+  header h1{margin:0;font-size:1.35rem}
+  header p{margin:4px 0 0;color:#b9c3e0;font-size:.9rem}
+  main{max-width:1100px;margin:0 auto;padding:16px;display:grid;gap:16px}
+  .notice{background:#fff7e6;border:1px solid #ffd591;border-radius:10px;padding:10px 14px;font-size:.88rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{margin:0 0 12px;font-size:1.05rem}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  label{display:block;font-size:.85rem;color:var(--sub);margin-bottom:4px}
+  input[type=text],input[type=date],input[type=url]{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem}
+  button{border:0;border-radius:8px;padding:10px 16px;font-size:.95rem;cursor:pointer;background:var(--pri);color:#fff;font-weight:600}
+  button.ghost{background:#eef2ff;color:var(--pri)}
+  button:disabled{background:#c5cbd8;cursor:not-allowed}
+  .status{font-size:.85rem;margin-top:6px;color:var(--sub)}
+  .status.ok{color:var(--ok)} .status.err{color:var(--bad)}
+  #drop{border:2px dashed #9fb2ff;border-radius:12px;padding:28px 12px;text-align:center;color:var(--sub);background:#f8faff;cursor:pointer}
+  #drop.over{background:#e8eeff}
+  .thumbs,.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .thumb img,.res img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#eee;display:block}
+  .thumb{font-size:.75rem;color:var(--sub);word-break:break-all}
+  .res{border:1px solid var(--line);border-radius:10px;padding:8px;font-size:.85rem}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:.8rem;margin-top:6px}
+  .tag.ok{background:#e3f6ec;color:var(--ok)} .tag.bad{background:#fdeaea;color:var(--bad)}
+  .tag.review{background:#fff3d6;color:#a66b00;margin-left:4px}
+  .conf{height:6px;background:#eef0f4;border-radius:4px;margin-top:6px;overflow:hidden}
+  .conf>i{display:block;height:100%;background:var(--pri)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+  .stat{background:#f6f8fc;border-radius:10px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:1.5rem}
+  .bars{margin-top:14px;display:grid;gap:8px}
+  .bar{display:grid;grid-template-columns:110px 1fr 50px;gap:8px;align-items:center;font-size:.85rem}
+  .bar .track{background:#eef0f4;border-radius:6px;height:16px;overflow:hidden}
+  .bar .fill{height:100%;background:var(--pri)}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .hidden{display:none}
+  footer{text-align:center;color:var(--sub);font-size:.8rem;padding:20px}
+  @media(max-width:520px){header h1{font-size:1.15rem}.bar{grid-template-columns:80px 1fr 40px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>웨이퍼아이 (WaferEye)</h1>
+  <p>웨이퍼·칩 표면 이미지를 올리면 불량 유형과 신뢰도를 자동으로 분류합니다 · 4팀 고수빈과 아이들 × ㈜아이코어</p>
+</header>
+
+<main>
+  <div class="notice"><b>샘플 데이터 안내</b> · 이 시제품의 분류 모델은 공개 데이터셋(샘플 데이터)으로 학습한 Teachable Machine 이미지 모델을 사용합니다. 실제 ㈜아이코어·고객사 검사 데이터가 아니며, 판정 결과는 참고용입니다.</div>
+
+  <!-- 1. 모델 연결 -->
+  <section class="card">
+    <h2>① 분류 모델 연결</h2>
+    <label for="modelUrl">Teachable Machine 모델 링크 (이미지 프로젝트 → 모델 내보내기 → 업로드 후 공유 링크)</label>
+    <input type="url" id="modelUrl" placeholder="https://teachablemachine.withgoogle.com/models/XXXXXXX/">
+    <div class="actions">
+      <button id="loadModel">모델 불러오기</button>
+    </div>
+    <div class="status" id="modelStatus">모델이 아직 연결되지 않았습니다. 클래스 예시: 정상 / 스크래치 / 오염</div>
+  </section>
+
+  <!-- 2. 입력 화면 -->
+  <section class="card">
+    <h2>② 검사 이미지 입력</h2>
+    <div class="row">
+      <div><label for="lotId">로트 ID (선택)</label><input type="text" id="lotId" placeholder="예: LOT-2611-A"></div>
+      <div><label for="inspDate">검사 일자 (선택)</label><input type="date" id="inspDate"></div>
+      <div>
+        <label for="threshold">재검 기준 신뢰도: <b id="thVal">70</b>% 미만이면 "재검 필요"</label>
+        <input type="range" id="threshold" min="50" max="95" step="5" value="70" style="width:100%">
+      </div>
+    </div>
+    <div id="drop" style="margin-top:12px" tabindex="0" role="button">
+      이미지를 여기로 끌어다 놓거나 눌러서 선택하세요 (JPG·PNG, 여러 장 가능)
+      <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="actions">
+      <button id="runBtn" disabled>분류 실행</button>
+      <button id="clearBtn" class="ghost">이미지 비우기</button>
+    </div>
+    <div class="status" id="runStatus"></div>
+  </section>
+
+  <!-- 3. 결과 화면 -->
+  <section class="card hidden" id="resultCard">
+    <h2>③ 분류 결과</h2>
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b>총 검사 수</div>
+      <div class="stat"><b id="sDefect">0</b>불량 판정</div>
+      <div class="stat"><b id="sRate">0%</b>불량률</div>
+      <div class="stat"><b id="sReview">0</b>재검 필요</div>
+    </div>
+    <div class="bars" id="bars"></div>
+    <div class="actions">
+      <button id="csvBtn">결과 CSV 다운로드</button>
+      <button id="reviewOnly" class="ghost">재검 필요만 보기</button>
+    </div>
+    <div class="results" id="results"></div>
+  </section>
+</main>
+
+<footer>2026 NI2.0 AID 해커톤 · 첫 번째 시제품 (로그인·결제·서버 없음) · 모든 이미지는 브라우저 안에서만 처리되며 외부로 전송되지 않습니다.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let model = null, images = [], results = [], reviewFilter = false;
+const NORMAL_WORDS = ['정상','normal','ok','good','양품','none'];
+const isNormal = name => NORMAL_WORDS.some(w => name.toLowerCase().includes(w));
+
+$('inspDate').valueAsDate = new Date();
+$('threshold').oninput = e => { $('thVal').textContent = e.target.value; if (results.length) applyThreshold(); };
+
+// 모델 불러오기
+$('loadModel').onclick = async () => {
+  let url = $('modelUrl').value.trim();
+  const st = $('modelStatus');
+  if (!url) { st.className='status err'; st.textContent='모델 링크를 입력하세요.'; return; }
+  if (!url.endsWith('/')) url += '/';
+  st.className='status'; st.textContent='모델을 불러오는 중...';
+  try {
+    if (typeof tmImage === 'undefined') throw new Error('분류 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
+    model = await tmImage.load(url + 'model.json', url + 'metadata.json');
+    const labels = model.getClassLabels();
+    st.className='status ok'; st.textContent = `모델 연결 완료 · 클래스 ${labels.length}개: ${labels.join(' / ')}`;
+  } catch (e) {
+    model = null; st.className='status err'; st.textContent='모델을 불러오지 못했습니다: ' + e.message;
+  }
+  updateRun();
+};
+
+// 이미지 입력
+const drop = $('drop'), fileInput = $('fileInput');
+drop.onclick = () => fileInput.click();
+fileInput.onclick = e => e.stopPropagation(); // 파일 입력칸의 클릭이 업로드 영역으로 번져 선택창이 2번 열리던 오류 수정
+drop.onkeydown = e => { if (e.key==='Enter'||e.key===' ') fileInput.click(); };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+fileInput.onchange = e => { addFiles(e.target.files); fileInput.value=''; };
+
+function addFiles(list) {
+  [...list].filter(f => f.type.startsWith('image/')).forEach(f => images.push({ name: f.name, url: URL.createObjectURL(f) }));
+  renderThumbs(); updateRun();
+}
+function renderThumbs() {
+  $('thumbs').innerHTML = images.map(i => `<div class="thumb"><img src="${i.url}" alt="">${esc(i.name)}</div>`).join('');
+}
+$('clearBtn').onclick = () => { images.forEach(i=>URL.revokeObjectURL(i.url)); images=[]; results=[]; renderThumbs(); $('resultCard').classList.add('hidden'); $('runStatus').textContent=''; updateRun(); };
+function updateRun() {
+  $('runBtn').disabled = !(model && images.length);
+  if (!model && images.length) { $('runStatus').className='status err'; $('runStatus').textContent='먼저 ① 분류 모델을 연결하세요.'; }
+  else if (model && images.length) { $('runStatus').className='status'; $('runStatus').textContent=`${images.length}장 준비됨`; }
+}
+const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=src; });
+
+// 분류 실행
+$('runBtn').onclick = async () => {
+  $('runBtn').disabled = true; results = [];
+  for (let i = 0; i < images.length; i++) {
+    $('runStatus').textContent = `분류 중... (${i+1}/${images.length})`;
+    const im = await loadImg(images[i].url);
+    const pred = (await model.predict(im)).sort((a,b)=>b.probability-a.probability);
+    results.push({ name: images[i].name, url: images[i].url, label: pred[0].className, conf: pred[0].probability, all: pred });
+  }
+  $('runStatus').className='status ok'; $('runStatus').textContent=`분류 완료 · ${results.length}장`;
+  $('runBtn').disabled = false; reviewFilter = false;
+  applyThreshold();
+  $('resultCard').classList.remove('hidden');
+  $('resultCard').scrollIntoView({ behavior:'smooth' });
+};
+
+function applyThreshold() {
+  const th = $('threshold').value / 100;
+  results.forEach(r => r.review = r.conf < th);
+  renderResults();
+}
+function renderResults() {
+  const total = results.length, defects = results.filter(r=>!isNormal(r.label)).length, review = results.filter(r=>r.review).length;
+  $('sTotal').textContent = total; $('sDefect').textContent = defects;
+  $('sRate').textContent = total ? Math.round(defects/total*100) + '%' : '0%'; $('sReview').textContent = review;
+  const counts = {}; (model ? model.getClassLabels() : []).forEach(l=>counts[l]=0);
+  results.forEach(r => counts[r.label] = (counts[r.label]||0) + 1);
+  $('bars').innerHTML = Object.entries(counts).map(([k,v]) => `<div class="bar"><span>${esc(k)}</span><div class="track"><div class="fill" style="width:${total?v/total*100:0}%;background:${isNormal(k)?'var(--ok)':'var(--bad)'}"></div></div><span>${v}장</span></div>`).join('');
+  const list = reviewFilter ? results.filter(r=>r.review) : results;
+  $('results').innerHTML = list.map(r => `<div class="res"><img src="${r.url}" alt="">
+    <div style="word-break:break-all;color:var(--sub);font-size:.75rem;margin-top:4px">${esc(r.name)}</div>
+    <span class="tag ${isNormal(r.label)?'ok':'bad'}">${esc(r.label)}</span>${r.review?'<span class="tag review">재검 필요</span>':''}
+    <div style="margin-top:4px">신뢰도 ${(r.conf*100).toFixed(1)}%</div><div class="conf"><i style="width:${r.conf*100}%"></i></div></div>`).join('')
+    || '<p class="status">해당하는 이미지가 없습니다.</p>';
+  $('reviewOnly').textContent = reviewFilter ? '전체 보기' : '재검 필요만 보기';
+}
+$('reviewOnly').onclick = () => { reviewFilter = !reviewFilter; renderResults(); };
+
+// CSV 다운로드
+$('csvBtn').onclick = () => {
+  const lot = $('lotId').value.trim(), date = $('inspDate').value;
+  const rows = [['로트ID','검사일자','파일명','판정','신뢰도(%)','재검필요','데이터구분']];
+  results.forEach(r => rows.push([lot, date, r.name, r.label, (r.conf*100).toFixed(1), r.review?'Y':'N', '샘플 데이터']));
+  const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `wafereye_${lot||'result'}_${date||''}.csv`; a.click();
+};
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+</script>
+</body>
+</html>
