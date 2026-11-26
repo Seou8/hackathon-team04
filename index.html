@@ -42,6 +42,11 @@
   .bar .track{background:#eef0f4;border-radius:6px;height:16px;overflow:hidden}
   .bar .fill{height:100%;background:var(--pri)}
   .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .demo-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:10px;border-radius:10px;background:#f6f8fc;border:1px dashed #c9d3ea}
+  .demo-row .demo-title{font-size:.85rem;font-weight:700;color:var(--sub);width:100%}
+  .demo-row button{background:#fff;color:var(--pri);border:1px solid #b9c8ff}
+  .demo-row button:disabled{background:#eef0f4;color:#9aa3b5;border-color:#dfe3ec}
+  .demo-note{font-size:.78rem;color:var(--sub);width:100%;margin:0}
   .hidden{display:none}
   footer{text-align:center;color:var(--sub);font-size:.8rem;padding:20px}
   @media(max-width:520px){header h1{font-size:1.15rem}.bar{grid-template-columns:80px 1fr 40px}}
@@ -54,7 +59,7 @@
 </header>
 
 <main>
-  <div class="notice"><b>샘플 데이터 안내</b> · 이 시제품의 분류 모델은 공개 데이터셋(샘플 데이터)으로 학습한 Teachable Machine 이미지 모델을 사용합니다. 실제 ㈜아이코어·고객사 검사 데이터가 아니며, 판정 결과는 참고용입니다.</div>
+  <div class="notice"><b>샘플 데이터 안내</b> · 이 시제품의 분류 모델은 공개 데이터셋(샘플 데이터)으로 학습한 Teachable Machine 이미지 모델 또는 시연용 예시 모델(합성 예시 이미지 기준)을 사용합니다. 실제 ㈜아이코어·고객사 검사 데이터가 아니며, 판정 결과는 참고용입니다.</div>
 
   <!-- 1. 모델 연결 -->
   <section class="card">
@@ -63,6 +68,12 @@
     <input type="url" id="modelUrl" placeholder="https://teachablemachine.withgoogle.com/models/XXXXXXX/">
     <div class="actions">
       <button id="loadModel">모델 불러오기</button>
+    </div>
+    <div class="demo-row">
+      <span class="demo-title">링크가 없다면 · 시연용 예시 모델</span>
+      <button id="demoA" type="button">예시 모델 A · 규칙 기반 표면 분석</button>
+      <button id="demoB" type="button">예시 모델 B · 소형 CNN (약 10초 학습)</button>
+      <p class="demo-note">A는 배경보다 튀는 영역의 모양(가늘고 긴 선 = 스크래치, 둥근 얼룩 = 오염)으로 판정하고, B는 합성 예시 이미지로 브라우저 안에서 바로 학습하는 작은 신경망입니다. 둘 다 시연용이며 실제 기업 데이터로 학습하지 않았습니다.</p>
     </div>
     <div class="status" id="modelStatus">모델이 아직 연결되지 않았습니다. 클래스 예시: 정상 / 스크래치 / 오염</div>
   </section>
@@ -86,6 +97,7 @@
     <div class="actions">
       <button id="runBtn" disabled>분류 실행</button>
       <button id="clearBtn" class="ghost">이미지 비우기</button>
+      <button id="sampleBtn" class="ghost" type="button">시연용 예시 이미지 6장 넣기</button>
     </div>
     <div class="status" id="runStatus"></div>
   </section>
@@ -212,6 +224,116 @@ $('csvBtn').onclick = () => {
   a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
   a.download = `wafereye_${lot||'result'}_${date||''}.csv`; a.click();
 };
+// ===== 시연용 예시 모델 (실제 기업 데이터 아님) =====
+const DEMO_LABELS = ['정상','스크래치','오염'];
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+// 합성 웨이퍼 표면 이미지 생성 (cls: 0 정상, 1 스크래치, 2 오염)
+function genSample(cls, size, rnd){
+  const c=document.createElement('canvas'); c.width=c.height=size; const x=c.getContext('2d');
+  const base=140+rnd()*50, tint=rnd()*20;
+  const g=x.createRadialGradient(size*(.3+rnd()*.4),size*(.3+rnd()*.4),size*.05,size/2,size/2,size*.8);
+  g.addColorStop(0,'rgb('+(base+25)+','+(base+25)+','+(base+35+tint)+')'); g.addColorStop(1,'rgb('+(base-20)+','+(base-20)+','+(base-5+tint)+')');
+  x.fillStyle=g; x.fillRect(0,0,size,size);
+  if(cls===1){ const n=1+Math.floor(rnd()*2); for(let i=0;i<n;i++){
+      const len=size*(.45+rnd()*.45), a=rnd()*Math.PI, cx=size*(.25+rnd()*.5), cy=size*(.25+rnd()*.5);
+      const x0=cx-Math.cos(a)*len/2,y0=cy-Math.sin(a)*len/2,x1=cx+Math.cos(a)*len/2,y1=cy+Math.sin(a)*len/2;
+      const dark=rnd()<.6; x.strokeStyle=dark?'rgba(35,35,45,.9)':'rgba(250,250,255,.95)'; x.lineWidth=size*(.018+rnd()*.012); x.lineCap='round';
+      x.beginPath(); x.moveTo(x0,y0); x.quadraticCurveTo(cx+(rnd()-.5)*size*.08,cy+(rnd()-.5)*size*.08,x1,y1); x.stroke(); } }
+  if(cls===2){ const n=1+Math.floor(rnd()*3); for(let i=0;i<n;i++){
+      const cx=size*(.2+rnd()*.6), cy=size*(.2+rnd()*.6), r=size*(.06+rnd()*.07);
+      for(let k=0;k<3;k++){ const ox=cx+(rnd()-.5)*r*.8, oy=cy+(rnd()-.5)*r*.8, rr=r*(.6+rnd()*.5);
+        const rg=x.createRadialGradient(ox,oy,0,ox,oy,rr); rg.addColorStop(0,'rgba(70,55,40,.85)'); rg.addColorStop(.7,'rgba(80,65,50,.55)'); rg.addColorStop(1,'rgba(80,65,50,0)');
+        x.fillStyle=rg; x.beginPath(); x.arc(ox,oy,rr,0,Math.PI*2); x.fill(); } } }
+  const d=x.getImageData(0,0,size,size); for(let i=0;i<d.data.length;i+=4){const nz=(rnd()-.5)*18; d.data[i]+=nz; d.data[i+1]+=nz; d.data[i+2]+=nz;} x.putImageData(d,0,0);
+  return c;
+}
+// 이미지를 n×n 흑백 배열로 변환
+function toGray(img, n){
+  const c=document.createElement('canvas'); c.width=c.height=n; const x=c.getContext('2d'); x.drawImage(img,0,0,n,n);
+  const d=x.getImageData(0,0,n,n).data, g=new Float32Array(n*n);
+  for(let i=0;i<n*n;i++) g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  return g;
+}
+function softmax(z){const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b);return e.map(v=>v/s);}
+// 예시 모델 A: 규칙 기반 표면 분석 (배경 대비 튀는 영역의 모양으로 판정)
+function makeRuleModel(){
+  const N=64, R=8;
+  return { name:'예시 모델 A · 규칙 기반 표면 분석', getClassLabels:()=>DEMO_LABELS.slice(), predict: async img=>{
+    const g=toGray(img,N), I=new Float64Array((N+1)*(N+1));
+    for(let y=0;y<N;y++){let s=0;for(let x=0;x<N;x++){s+=g[y*N+x];I[(y+1)*(N+1)+x+1]=I[y*(N+1)+x+1]+s;}}
+    const r=new Float32Array(N*N);
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const y0=Math.max(0,y-R),y1=Math.min(N,y+R+1),x0=Math.max(0,x-R),x1=Math.min(N,x+R+1);
+      const m=(I[y1*(N+1)+x1]-I[y0*(N+1)+x1]-I[y1*(N+1)+x0]+I[y0*(N+1)+x0])/((y1-y0)*(x1-x0)); r[y*N+x]=g[y*N+x]-m;}
+    const abs=Array.from(r,Math.abs).sort((a,b)=>a-b), sigma=abs[abs.length>>1]*1.4826+1e-3, th=Math.max(3.5*sigma,14);
+    const mask=new Uint8Array(N*N); for(let i=0;i<N*N;i++) mask[i]=Math.abs(r[i])>th?1:0;
+    const seen=new Uint8Array(N*N); let line=0, blob=0;
+    for(let i=0;i<N*N;i++){ if(!mask[i]||seen[i]) continue; const st=[i]; seen[i]=1; const px=[];
+      while(st.length){const p=st.pop(); px.push(p); const py=(p/N)|0, pxx=p%N;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const nx=pxx+dx,ny=py+dy; if(nx<0||ny<0||nx>=N||ny>=N) continue; const q=ny*N+nx; if(mask[q]&&!seen[q]){seen[q]=1;st.push(q);}}}
+      if(px.length<5) continue;
+      let mx=0,my=0; px.forEach(p=>{mx+=p%N;my+=(p/N)|0;}); mx/=px.length; my/=px.length;
+      let sxx=0,syy=0,sxy=0; px.forEach(p=>{const dx=p%N-mx,dy=((p/N)|0)-my; sxx+=dx*dx; syy+=dy*dy; sxy+=dx*dy;}); sxx/=px.length; syy/=px.length; sxy/=px.length;
+      const tr=sxx+syy, det=sxx*syy-sxy*sxy, l1=tr/2+Math.sqrt(Math.max(0,tr*tr/4-det)), l2=Math.max(tr/2-Math.sqrt(Math.max(0,tr*tr/4-det)),.05);
+      const elong=Math.sqrt(l1/l2), length=4*Math.sqrt(l1), fill=px.length/(4*Math.PI*Math.sqrt(l1*l2));
+      if((elong>2.6 && length>10) || (fill<0.35 && length>20)) line=Math.max(line, Math.min(1,length/40)); else blob=Math.max(blob, Math.min(1,px.length/45));
+    }
+    const p=softmax([2.2-5*Math.max(line,blob), 5*line, 5*blob]);
+    return DEMO_LABELS.map((c,i)=>({className:c, probability:p[i]}));
+  }};
+}
+// 예시 모델 B: 합성 예시 이미지로 브라우저에서 즉석 학습하는 소형 CNN
+async function makeCnnModel(onProgress){
+  const S=32, PER=60, rnd=mulberry32(2026), xsArr=[], ys=[];
+  for(let k=0;k<PER;k++) for(let c=0;c<3;c++){ xsArr.push(normGray(genSample(c,128,rnd),S)); ys.push(c); }
+  const xs=tf.tensor4d(concatF(xsArr),[xsArr.length,S,S,1]), yt=tf.oneHot(tf.tensor1d(ys,'int32'),3);
+  const m=tf.sequential();
+  m.add(tf.layers.conv2d({inputShape:[S,S,1],filters:8,kernelSize:3,activation:'relu'}));
+  m.add(tf.layers.maxPooling2d({poolSize:2}));
+  m.add(tf.layers.conv2d({filters:16,kernelSize:3,activation:'relu'}));
+  m.add(tf.layers.maxPooling2d({poolSize:2}));
+  m.add(tf.layers.flatten()); m.add(tf.layers.dense({units:32,activation:'relu'})); m.add(tf.layers.dense({units:3,activation:'softmax'}));
+  m.compile({optimizer:tf.train.adam(0.005),loss:'categoricalCrossentropy',metrics:['accuracy']});
+  const EP=12; let acc=0;
+  await m.fit(xs,yt,{epochs:EP,batchSize:32,shuffle:true,callbacks:{onEpochEnd:(e,l)=>{acc=l.acc??l.accuracy??0; onProgress&&onProgress(e+1,EP,acc);}}});
+  xs.dispose(); yt.dispose();
+  return { name:'예시 모델 B · 소형 CNN (합성 이미지 학습)', trainAcc:acc, getClassLabels:()=>DEMO_LABELS.slice(), predict: async img=>{
+    const p=tf.tidy(()=>m.predict(tf.tensor4d(normGray(img,S),[1,S,S,1])).dataSync());
+    return DEMO_LABELS.map((c,i)=>({className:c, probability:p[i]}));
+  }};
+}
+function normGray(img,S){const g=toGray(img,S); let m=0; g.forEach(v=>m+=v); m/=g.length; let s=0; g.forEach(v=>s+=(v-m)**2); s=Math.sqrt(s/g.length)+8; for(let i=0;i<g.length;i++) g[i]=(g[i]-m)/s; return g;}
+function concatF(arr){const n=arr[0].length,out=new Float32Array(arr.length*n); arr.forEach((a,i)=>out.set(a,i*n)); return out;}
+
+// ===== 시연용 예시 모델 연결 =====
+async function useDemo(kind) {
+  const st = $('modelStatus'), bA = $('demoA'), bB = $('demoB');
+  bA.disabled = bB.disabled = true;
+  try {
+    if (kind === 'A') {
+      model = makeRuleModel();
+    } else {
+      if (typeof tf === 'undefined') throw new Error('분류 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
+      st.className = 'status'; st.textContent = '예시 모델 B 학습 준비 중...';
+      model = await makeCnnModel((e, E, acc) => { st.textContent = `예시 모델 B 학습 중... ${e}/${E}회 (학습 정확도 ${Math.round(acc*100)}%)`; });
+    }
+    st.className = 'status ok';
+    st.textContent = `${model.name} 연결 완료 · 클래스: ${model.getClassLabels().join(' / ')} · 시연용(합성 예시 이미지 기준, 실제 기업 데이터 아님)`;
+  } catch (e) {
+    model = null; st.className = 'status err'; st.textContent = '예시 모델을 준비하지 못했습니다: ' + e.message;
+  }
+  bA.disabled = bB.disabled = false;
+  updateRun();
+}
+$('demoA').onclick = () => useDemo('A');
+$('demoB').onclick = () => useDemo('B');
+
+// 시연용 예시 이미지 (정상·스크래치·오염 각 2장, 합성 이미지)
+$('sampleBtn').onclick = () => {
+  const rnd = mulberry32(2);
+  ['정상','스크래치','오염'].forEach((nm, c) => { for (let k = 1; k <= 2; k++) images.push({ name: `예시_${nm}_${k}.png`, url: genSample(c, 256, rnd).toDataURL('image/png') }); });
+  renderThumbs(); updateRun();
+};
+
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 </script>
 </body>
